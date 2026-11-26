@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#111016;--panel:#1b1922;--line:#352e3c;--text:#f8f5fa;--muted:#c2b8ca;--accent:#ffc18c;--hot:#f993a8;--error:#ff9b9b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0,#332136 0,transparent 50%),var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif;min-height:100vh}main,header>div{max-width:1100px;margin:auto;padding-inline:clamp(18px,4vw,44px)}header{border-bottom:1px solid var(--line)}header>div{min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;gap:11px;align-items:center;font-weight:750}.mark{display:grid;place-items:center;background:linear-gradient(140deg,var(--accent),var(--hot));color:#271722;border-radius:11px;width:35px;height:35px;font-size:1rem}.health{font-size:.875rem;color:var(--muted)}main{padding-block:clamp(36px,7vw,72px)}h1{font-size:clamp(1.7rem,4.8vw,3.5rem);overflow-wrap:anywhere;line-height:1;letter-spacing:-.065em;margin:0 0 18px}h1 span{color:var(--accent)}.intro{color:var(--muted);font-size:1.08rem;margin:0 0 36px}.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:18px;align-items:start}.panel{padding:clamp(17px,3vw,26px);background:var(--panel);border:1px solid var(--line);border-radius:20px}h2{font-size:1.2rem;margin:0 0 17px}h3{font-size:1rem;overflow-wrap:anywhere;margin:0 0 8px}.zone{display:grid;place-items:center;align-content:center;gap:9px;min-height:210px;border:1px dashed #a47083;border-radius:15px;background:#251d2a;padding:22px;text-align:center}.zone.over{background:#423045;border-color:var(--accent)}.zone p,.muted{color:var(--muted);margin:0}.files{list-style:none;padding:0;margin:12px 0 0}.files li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.settings{display:grid;gap:13px}.field{display:grid;gap:6px;font-size:.9rem}.check{display:flex;align-items:center;gap:8px;font-size:.9rem}input,select,button{font:inherit}input[type=number],select{color:var(--text);background:#15131b;border:1px solid #594e62;border-radius:9px;padding:9px 12px;min-width:0;width:100%}input[type=checkbox]{width:1.15rem;height:1.15rem;accent-color:var(--accent)}button,.link{border:1px solid #66566b;border-radius:11px;padding:9px 13px;color:var(--text);background:#2d2332;cursor:pointer;font-weight:650;text-decoration:none;display:inline-block}.primary{background:linear-gradient(125deg,var(--accent),var(--hot));color:#271722;border:none;padding:12px 17px}.primary:disabled,button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.results{margin-top:28px}.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:16px}.result-grid video{display:block;width:100%;height:300px;object-fit:contain;background:#100e14;border-radius:12px;margin:14px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:.875rem}.error{color:var(--error);white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;accent-color:var(--accent);margin-top:8px}#notice{margin:12px 0 0;min-height:1.5em}@media(max-width:700px){.grid{grid-template-columns:1fr}.intro{margin-bottom:24px}header>div{justify-content:flex-start}.health{margin-left:auto}}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><span class="mark" aria-hidden="true">▶</span> Shorts Studio</div><span id="health" class="health" role="status">Verificando ferramentas locais…</span></div></header>
+<main>
+<h1>Do vídeo ao <span>Short.</span></h1>
+<p class="intro">Gere clipes verticais (9:16) de até 59 segundos!</p>
+<form id="form" class="grid">
+<section class="panel">
+<h2>Vídeos de origem</h2>
+<div id="zone" class="zone">
+<p>Arraste até quatro vídeos para cá</p>
+<button id="choose" type="button">Selecionar vídeos</button>
+<input id="files" type="file" multiple accept="video/*,.mkv,.avi,.mov,.mts,.mxf" hidden>
+</div>
+<ul id="list" class="files"></ul><p id="notice" class="error" role="status"></p>
+</section>
+<section class="panel settings">
+<h2>Configurações</h2>
+<label class="field">Duração desejada (segundos)<input id="seconds" type="number" min="1" max="59" step="1" value="45" required></label>
+<label class="field">Enquadramento<select id="framing"><option value="inteiro">Preservar a imagem inteira</option><option value="preencher">Preencher com recorte central</option></select></label>
+<label class="check"><input id="offline" type="checkbox"> Usar análise sem IA</label>
+<p class="muted" id="guidance" hidden></p>
+<button class="primary" id="generate" type="submit">Gerar Short</button>
+</section>
+</form>
+<section id="results" class="results" hidden><h2>Seu Short</h2><div id="cards" class="result-grid"></div></section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const zone = byId("zone"), picker = byId("files"), button = byId("generate");
+const offline = byId("offline"), notice = byId("notice");
+let selected = [], busy = false, tools = null;
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+function choose(files) {
+  if (busy) return;
+  notice.textContent = "";
+  if (files.length > 4 || [...files].some(file => !file.size || file.size > 4 * 1024 ** 3)) {
+    notice.textContent = "Selecione até quatro vídeos válidos, com até 4 GB por arquivo.";
+    return;
+  }
+  selected = [...files];
+  byId("list").replaceChildren(...selected.map(file => node("li", file.name)));
+}
+byId("choose").onclick = () => picker.click();
+picker.onchange = () => {
+  choose(picker.files);
+  picker.value = "";
+};
+zone.ondragover = event => { event.preventDefault(); if (!busy) zone.classList.add("over"); };
+zone.ondragleave = () => zone.classList.remove("over");
+zone.ondrop = event => { event.preventDefault(); zone.classList.remove("over"); choose(event.dataTransfer.files); };
+
+async function getJson(url) {
+  const response = await fetch(url, {cache: "no-store"});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.mensagem || "Não foi possível concluir a operação.");
+  return data;
+}
+async function refreshTools() {
+  try {
+    tools = await getJson("/api/ambiente");
+    byId("health").textContent = tools.ffmpeg ? (tools.ia ? "IA local disponível" : "FFmpeg disponível · IA indisponível") : "FFmpeg indisponível";
+    const hint = byId("guidance");
+    hint.hidden = tools.ffmpeg && tools.ia;
+    hint.textContent = !tools.ffmpeg ? "Instale FFmpeg e FFprobe no PATH." :
+      "Para usar IA, abra o Ollama, instale gemma3:4b e recarregue a página.";
+  } catch {
+    byId("health").textContent = "Servidor local indisponível";
+  }
+}
+refreshTools();
+
+function upload(files, params, progress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const query = new URLSearchParams(params);
+    for (const file of files) {
+      query.append("nome", file.name);
+      query.append("tamanho", String(file.size));
+    }
+    xhr.open("POST", "/api/jobs?" + query);
+    xhr.setRequestHeader("X-Shorts-Studio", "1");
+    xhr.responseType = "json";
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) progress.value = event.loaded / event.total;
+    };
+    xhr.onload = () => xhr.status === 202 && xhr.response?.id
+      ? resolve(xhr.response.id)
+      : reject(new Error(xhr.response?.mensagem || "Falha ao enviar os vídeos."));
+    xhr.onerror = () => reject(new Error("A conexão com o servidor local foi interrompida."));
+    xhr.send(new Blob(files, {type: "application/octet-stream"}));
+  });
+}
+
+function resultLink(url, text) {
+  const link = node("a", text, "link");
+  link.href = url + "?baixar=1";
+  return link;
+}
+async function generate(files, params) {
+  const card = node("article", undefined, "panel");
+  const status = node("p", "Enviando vídeos…", "muted");
+  status.setAttribute("role", "status");
+  const progress = node("progress");
+  progress.setAttribute("aria-label", "Envio dos vídeos");
+  progress.max = 1;
+  progress.value = 0;
+  card.append(node("h3", "Montagem"), status, progress);
+  byId("cards").append(card);
+  try {
+    const id = await upload(files, params, progress);
+    const url = "/api/jobs/" + id;
+    progress.removeAttribute("value");
+    progress.setAttribute("aria-label", "Processamento da montagem");
+    status.textContent = "Selecionando os trechos e montando o Short…";
+    let job;
+    do {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      job = await getJson(url);
+    } while (job.status === "processando");
+    if (job.status !== "pronto") throw new Error(job.mensagem);
+    status.textContent = new Intl.NumberFormat("pt-BR", {maximumFractionDigits: 2}).format(job.duracao) + " s · 1080 × 1920";
+    const preview = node("video");
+    preview.controls = true;
+    preview.preload = "metadata";
+    preview.playsInline = true;
+    preview.src = url + "/short.mp4";
+    const actions = node("div", undefined, "actions");
+    actions.append(resultLink(url + "/short.mp4", "Baixar MP4"));
+    card.append(preview, actions);
+  } catch (error) {
+    status.textContent = error.message;
+    status.className = "error";
+  } finally {
+    progress.remove();
+  }
+}
+byId("form").onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  notice.textContent = "";
+  if (!selected.length) {
+    notice.textContent = "Selecione pelo menos um vídeo.";
+    return;
+  }
+  if (tools && !tools.ffmpeg) {
+    notice.textContent = "FFmpeg e FFprobe precisam estar disponíveis.";
+    return;
+  }
+  if (tools && !tools.ia && !offline.checked) {
+    notice.textContent = "Ative o Ollama ou selecione a análise sem IA.";
+    return;
+  }
+  const params = {segundos: byId("seconds").value, enquadramento: byId("framing").value,
+    sem_ia: offline.checked ? "1" : "0"};
+  busy = true;
+  button.disabled = byId("choose").disabled = true;
+  button.textContent = "Processando…";
+  byId("results").hidden = false;
+  byId("cards").replaceChildren();
+  await generate(selected, params);
+  busy = false;
+  button.disabled = byId("choose").disabled = false;
+  button.textContent = "Gerar Short";
+};
+</script>
+</body>
+</html>
+
+
